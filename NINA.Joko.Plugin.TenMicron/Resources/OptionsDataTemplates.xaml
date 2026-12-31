@@ -40,9 +40,9 @@
     <TextBlock x:Key="MaxFailedPoints_Tooltip" Text="After a build iteration, another iteration isn't attempted if there are more than this many failed points" />
     <TextBlock x:Key="MaxPointRMS_Tooltip" Text="After a build iteration, any point with an RMS greater than this value will be treated as a failed point during a retry" />
     <DataTemplate x:Key="TenMicron_ModelBuilder_Options">
-        <Grid d:DataContext="{d:DesignInstance local:TenMicronOptions, IsDesignTimeCreatable=False}" Grid.IsSharedSizeScope="True">
+        <Grid d:DataContext="{d:DesignInstance local:TenMicronOptions, IsDesignTimeCreatable=False}">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition SharedSizeGroup="TM_OptionLabels" />
+                <ColumnDefinition />
                 <ColumnDefinition />
                 <ColumnDefinition />
             </Grid.ColumnDefinitions>
@@ -535,7 +535,8 @@
                 Grid.ColumnSpan="3"
                 Visibility="{Binding MockMountEnabled, Converter={StaticResource BooleanToVisibilityCollapsedConverter}}">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" SharedSizeGroup="TM_OptionLabels" />
+                    <ColumnDefinition />
+                    <ColumnDefinition />
                     <ColumnDefinition />
                 </Grid.ColumnDefinitions>
                 <Grid.RowDefinitions>
@@ -555,6 +556,7 @@
                 <TextBox
                     Grid.Row="0"
                     Grid.Column="1"
+                    Grid.ColumnSpan="2"
                     MinWidth="120"
                     Margin="5,5,0,0"
                     HorizontalAlignment="Left"
@@ -571,6 +573,7 @@
                 <TextBox
                     Grid.Row="1"
                     Grid.Column="1"
+                    Grid.ColumnSpan="2"
                     MinWidth="120"
                     Margin="5,5,0,0"
                     HorizontalAlignment="Left"
@@ -587,6 +590,7 @@
                 <ninactrl:UnitTextBox
                     Grid.Row="2"
                     Grid.Column="1"
+                    Grid.ColumnSpan="2"
                     MinWidth="80"
                     Margin="5,5,0,0"
                     HorizontalAlignment="Left"
@@ -613,6 +617,7 @@
                 <ComboBox
                     Grid.Row="3"
                     Grid.Column="1"
+                    Grid.ColumnSpan="2"
                     MinWidth="120"
                     Margin="5,5,0,0"
                     HorizontalAlignment="Left"
@@ -636,6 +641,7 @@
                 <ComboBox
                     Grid.Row="4"
                     Grid.Column="1"
+                    Grid.ColumnSpan="2"
                     MinWidth="120"
                     Margin="5,5,0,0"
                     HorizontalAlignment="Left"

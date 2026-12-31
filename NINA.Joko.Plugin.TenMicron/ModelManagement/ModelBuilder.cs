@@ -37,6 +37,7 @@ using System.Threading.Tasks;
 namespace NINA.Joko.Plugin.TenMicron.ModelManagement {
 
     public class ModelBuilder : IModelBuilder {
+        private const double FABRICATED_SOLVE_SIGMA_ARCSEC = 30.0d;
         private static IComparer<double> DOUBLE_COMPARER = Comparer<double>.Default;
 
         private readonly IMount mount;
@@ -50,6 +51,8 @@ namespace NINA.Joko.Plugin.TenMicron.ModelManagement {
         private readonly IProfileService profileService;
         private readonly IPlateSolverFactory plateSolverFactory;
         private readonly IFilterWheelMediator filterWheelMediator;
+        private readonly IMountMediator mountMediator;
+        private readonly ITenMicronOptions pluginOptions;
         private readonly ICustomDateTime nowProvider = new SystemDateTime();
         private volatile int processingInProgressCount;
 
@@ -58,7 +61,7 @@ namespace NINA.Joko.Plugin.TenMicron.ModelManagement {
         public ModelBuilder(
             IProfileService profileService, IMountModelMediator mountModelMediator, IMount mount, ITelescopeMediator telescopeMediator, IDomeMediator domeMediator, ICameraMediator cameraMediator,
             IDomeSynchronization domeSynchronization, IPlateSolverFactory plateSolverFactory, IImagingMediator imagingMediator, IFilterWheelMediator filterWheelMediator,
-            IWeatherDataMediator weatherDataMediator) {
+            IWeatherDataMediator weatherDataMediator, IMountMediator mountMediator, ITenMicronOptions options) {
             this.mountModelMediator = mountModelMediator;
             this.imagingMediator = imagingMediator;
             this.mount = mount;
@@ -70,12 +73,15 @@ namespace NINA.Joko.Plugin.TenMicron.ModelManagement {
             this.profileService = profileService;
             this.plateSolverFactory = plateSolverFactory;
             this.filterWheelMediator = filterWheelMediator;
+            this.mountMediator = mountMediator;
+            this.pluginOptions = options;
         }
 
         private class ModelBuilderState {
 
-            public ModelBuilderState(ModelBuilderOptions options, IList<ModelPoint> modelPoints, IMount mount, IDomeMediator domeMediator, IWeatherDataMediator weatherDataMediator, ICameraMediator cameraMediator, IProfileService profileService) {
+            public ModelBuilderState(ModelBuilderOptions options, IList<ModelPoint> modelPoints, IMount mount, IDomeMediator domeMediator, IWeatherDataMediator weatherDataMediator, ICameraMediator cameraMediator, IProfileService profileService, bool instantMockExposures) {
                 this.Options = options;
+                this.InstantMockExposures = instantMockExposures;
                 var maxConcurrent = options.MaxConcurrency > 0 ? options.MaxConcurrency : int.MaxValue;
                 this.ProcessingSemaphore = new SemaphoreSlim(maxConcurrent, maxConcurrent);
                 this.ModelPoints = ImmutableList.ToImmutableList(modelPoints);
@@ -101,7 +107,7 @@ namespace NINA.Joko.Plugin.TenMicron.ModelManagement {
                     }
                 }
 
-                if (options.PlateSolveSubframePercentage < 0.99d) {
+                if (!instantMockExposures && options.PlateSolveSubframePercentage < 0.99d) {
                     var cameraInfo = cameraMediator.GetInfo();
                     if (!cameraInfo.CanSubSample) {
                         Notification.ShowWarning("Camera does not support subsampling. Model building will use the entire frame");
@@ -130,6 +136,7 @@ namespace NINA.Joko.Plugin.TenMicron.ModelManagement {
             public Separation SyncSeparation { get; set; } = null;
             public DateTime IterationStartTime { get; set; }
             public ModelBuilderOptions Options { get; private set; }
+            public bool InstantMockExposures { get; private set; }
             public ImmutableList<ModelPoint> ModelPoints { get; private set; }
             public ImmutableList<ModelPoint> ValidPoints { get; private set; }
             public ImmutableList<ModelPoint> BestModelPoints { get; set; } = ImmutableList.Create<ModelPoint>();
@@ -176,7 +183,11 @@ namespace NINA.Joko.Plugin.TenMicron.ModelManagement {
 
         public async Task<LoadedAlignmentModel> Build(IList<ModelPoint> modelPoints, ModelBuilderOptions options, CancellationToken ct = default, CancellationToken stopToken = default, IProgress<ApplicationStatus> overallProgress = null, IProgress<ApplicationStatus> stepProgress = null) {
             ct.ThrowIfCancellationRequested();
-            PreFlightChecks(modelPoints);
+            var instantMockExposures = UsesInstantMockExposures(mountMediator, pluginOptions);
+            PreFlightChecks(modelPoints, cameraRequired: !instantMockExposures);
+            if (instantMockExposures) {
+                Logger.Info("Mock mount connected with instant exposures. Plate solves will be fabricated");
+            }
 
             var innerCts = new CancellationTokenSource();
             var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct, innerCts.Token);
@@ -197,7 +208,7 @@ namespace NINA.Joko.Plugin.TenMicron.ModelManagement {
             }
 
             var reenableDomeFollower = false;
-            var state = new ModelBuilderState(options, modelPoints, mount, domeMediator, weatherDataMediator, cameraMediator, profileService);
+            var state = new ModelBuilderState(options, modelPoints, mount, domeMediator, weatherDataMediator, cameraMediator, profileService, instantMockExposures);
             if (state.UseDome && domeMediator.IsFollowingScope) {
                 if (!await domeMediator.DisableFollowing(ct)) {
                     Logger.Warning("Failed to disable dome follower after 10u model build");
@@ -297,14 +308,13 @@ namespace NINA.Joko.Plugin.TenMicron.ModelManagement {
             }
         }
 
-        private void PreFlightChecks(IList<ModelPoint> modelPoints) {
+        private void PreFlightChecks(IList<ModelPoint> modelPoints, bool cameraRequired) {
             var telescopeInfo = telescopeMediator.GetInfo();
             if (!telescopeInfo.Connected) {
                 throw new Exception("No telescope connected");
             }
 
-            var cameraInfo = cameraMediator.GetInfo();
-            if (!cameraInfo.Connected) {
+            if (cameraRequired && !cameraMediator.GetInfo().Connected) {
                 throw new Exception("No camera connected");
             }
 
@@ -653,15 +663,22 @@ namespace NINA.Joko.Plugin.TenMicron.ModelManagement {
                                 }
                             }
 
-                            // Successfully slewed to point. Take an exposure
-                            var exposureData = await CaptureImage(state, nextPoint, stepProgress, ct);
-                            ct.ThrowIfCancellationRequested();
-                            if (exposureData == null) {
-                                Logger.Error("Failed to take exposure. Continuing to the next point");
-                            } else {
-                                var completeProcessTask = SolveAndCompleteProcessing(state, nextPoint, exposureData, ct);
-                                state.PendingTasks.Add(completeProcessTask);
+                            if (state.InstantMockExposures) {
+                                ReadMountReportedPosition(nextPoint);
+                                ct.ThrowIfCancellationRequested();
+                                state.PendingTasks.Add(FabricateAndCompleteProcessing(state, nextPoint, ct));
                                 success = true;
+                            } else {
+                                // Successfully slewed to point. Take an exposure
+                                var exposureData = await CaptureImage(state, nextPoint, stepProgress, ct);
+                                ct.ThrowIfCancellationRequested();
+                                if (exposureData == null) {
+                                    Logger.Error("Failed to take exposure. Continuing to the next point");
+                                } else {
+                                    var completeProcessTask = SolveAndCompleteProcessing(state, nextPoint, exposureData, ct);
+                                    state.PendingTasks.Add(completeProcessTask);
+                                    success = true;
+                                }
                             }
                         } catch (OperationCanceledException) {
                             throw;
@@ -775,6 +792,29 @@ namespace NINA.Joko.Plugin.TenMicron.ModelManagement {
                 && state != ModelPointStateEnum.CloseToMeridian;
         }
 
+        // True only while the mock mount is the connected telescope, so the option has no effect on real mounts
+        internal static bool UsesInstantMockExposures(IMountMediator mountMediator, ITenMicronOptions options) {
+            var mountInfo = mountMediator.GetInfo();
+            return mountInfo?.Connected == true && mountInfo.IsMock && options.MockExposureMode == MockExposureModeEnum.Instant;
+        }
+
+        // Stands in for a plate solve by offsetting the mount-reported JNow position on each axis
+        internal static Coordinates FabricateSolve(AstrometricTime ra, CoordinateAngle dec, Random random) {
+            var mountDec = dec.ToAngle();
+            var raOffsetDegrees = NextGaussian(random) * FABRICATED_SOLVE_SIGMA_ARCSEC / 3600.0d / Math.Cos(mountDec.Radians);
+            var decOffsetDegrees = NextGaussian(random) * FABRICATED_SOLVE_SIGMA_ARCSEC / 3600.0d;
+            var solvedRADegrees = AstroUtil.EuclidianModulus(ra.ToAngle().Degree + raOffsetDegrees, 360.0d);
+            var solvedDecDegrees = Math.Clamp(mountDec.Degree + decOffsetDegrees, -90.0d, 90.0d);
+            return new Coordinates(Angle.ByDegree(solvedRADegrees), Angle.ByDegree(solvedDecDegrees), Epoch.JNOW);
+        }
+
+        // Box-Muller transform
+        private static double NextGaussian(Random random) {
+            var u1 = 1.0d - random.NextDouble(); // (0, 1], to keep the logarithm finite
+            var u2 = random.NextDouble();
+            return Math.Sqrt(-2.0d * Math.Log(u1)) * Math.Cos(2.0d * Math.PI * u2);
+        }
+
         private bool IsPointVisibleThroughDome(ModelPoint point, double tolerance) {
             var domeAzimuth = domeMediator.GetInfo().Azimuth;
             var minDomeAzimuth = AstroUtil.EuclidianModulus(point.MinDomeAzimuth - tolerance, 360.0d);
@@ -870,12 +910,16 @@ namespace NINA.Joko.Plugin.TenMicron.ModelManagement {
             return true;
         }
 
-        private async Task<IExposureData> CaptureImage(ModelBuilderState state, ModelPoint point, IProgress<ApplicationStatus> stepProgress, CancellationToken ct) {
+        private void ReadMountReportedPosition(ModelPoint point) {
             point.MountReportedSideOfPier = mount.GetSideOfPier();
             point.MountReportedDeclination = mount.GetDeclination();
             point.MountReportedRightAscension = mount.GetRightAscension();
             point.CaptureTime = mount.GetUTCTime();
             point.MountReportedLocalSiderealTime = mount.GetLocalSiderealTime();
+        }
+
+        private async Task<IExposureData> CaptureImage(ModelBuilderState state, ModelPoint point, IProgress<ApplicationStatus> stepProgress, CancellationToken ct) {
+            ReadMountReportedPosition(point);
             var seq = new CaptureSequence(
                 profileService.ActiveProfile.PlateSolveSettings.ExposureTime,
                 CaptureSequence.ImageTypes.SNAPSHOT,
@@ -924,17 +968,12 @@ namespace NINA.Joko.Plugin.TenMicron.ModelManagement {
             return await solver.Solve(imageData, parameter, null, ct);
         }
 
-        private async Task<bool> SolveAndCompleteProcessing(ModelBuilderState state, ModelPoint point, IExposureData exposureData, CancellationToken ct) {
-            bool success = false;
-            try {
-                Interlocked.Increment(ref processingInProgressCount);
-
-                ct.ThrowIfCancellationRequested();
-                point.ModelPointState = ModelPointStateEnum.Processing;
+        private Task<bool> SolveAndCompleteProcessing(ModelBuilderState state, ModelPoint point, IExposureData exposureData, CancellationToken ct) {
+            return CompleteProcessing(state, point, async () => {
                 var plateSolveResult = await SolveImage(state.Options, exposureData, ct);
                 if (plateSolveResult?.Success != true) {
                     Logger.Error($"Failed to plate solve model point: {point}");
-                    return false;
+                    return null;
                 }
                 ct.ThrowIfCancellationRequested();
 
@@ -947,6 +986,31 @@ namespace NINA.Joko.Plugin.TenMicron.ModelManagement {
                 var plateSolvedCoordinatesTimeAdjusted = plateSolveResult.Coordinates;
                 var plateSolvedCoordinates = plateSolvedCoordinatesTimeAdjusted.Transform(Epoch.JNOW);
                 Logger.Info($"JNOW Unadjusted: {plateSolvedCoordinates}, Adjusted {plateSolvedCoordinatesTimeAdjusted2.Transform(Epoch.JNOW)}");
+                return plateSolvedCoordinates;
+            }, ct);
+        }
+
+        private Task<bool> FabricateAndCompleteProcessing(ModelBuilderState state, ModelPoint point, CancellationToken ct) {
+            // Random.Shared is thread-safe, which matters because completion tasks can overlap
+            return CompleteProcessing(state, point, async () => {
+                var solvedCoordinates = await Task.Run(() => FabricateSolve(point.MountReportedRightAscension, point.MountReportedDeclination, Random.Shared), ct);
+                ct.ThrowIfCancellationRequested();
+                return solvedCoordinates;
+            }, ct);
+        }
+
+        // Releases the processing semaphore on every path. getSolvedCoordinates returns JNow coordinates, or null if the point couldn't be solved
+        private async Task<bool> CompleteProcessing(ModelBuilderState state, ModelPoint point, Func<Task<Coordinates>> getSolvedCoordinates, CancellationToken ct) {
+            bool success = false;
+            try {
+                Interlocked.Increment(ref processingInProgressCount);
+
+                ct.ThrowIfCancellationRequested();
+                point.ModelPointState = ModelPointStateEnum.Processing;
+                var plateSolvedCoordinates = await getSolvedCoordinates();
+                if (plateSolvedCoordinates == null) {
+                    return false;
+                }
 
                 var plateSolvedRightAscension = AstrometricTime.FromAngle(Angle.ByHours(plateSolvedCoordinates.RA));
                 var plateSolvedDeclination = CoordinateAngle.FromAngle(Angle.ByDegree(plateSolvedCoordinates.Dec));
@@ -958,7 +1022,7 @@ namespace NINA.Joko.Plugin.TenMicron.ModelManagement {
                 }
             } catch (OperationCanceledException) {
             } catch (Exception e) {
-                Logger.Error($"Exception during SolveAndCompleteProcessing for point: {point}", e);
+                Logger.Error($"Exception during CompleteProcessing for point: {point}", e);
             } finally {
                 point.ModelPointState = success ? ModelPointStateEnum.AddedToModel : ModelPointStateEnum.Failed;
                 Interlocked.Decrement(ref processingInProgressCount);

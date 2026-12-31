@@ -33,10 +33,11 @@ namespace NINA.Joko.Plugin.TenMicron.Tests.ModelManagement {
             Mock<ITenMicronOptions> options = null,
             Mock<IMountMediator> mountMediator = null,
             double latitudeDeg = 40.0,
-            double longitudeDeg = -74.0) {
+            double longitudeDeg = -74.0,
+            MountInfo mountInfo = null) {
             options ??= MockOptionsBuilder.Build();
             mountMediator ??= new Mock<IMountMediator>();
-            mountMediator.Setup(m => m.GetInfo()).Returns(new MountInfo { MeridianLimitDegrees = 10 });
+            mountMediator.Setup(m => m.GetInfo()).Returns(mountInfo ?? new MountInfo { MeridianLimitDegrees = 10 });
 
             var profile = MockProfileBuilder.Build(latitudeDeg, longitudeDeg);
             var telescope = new Mock<ITelescopeMediator>();
@@ -53,6 +54,65 @@ namespace NINA.Joko.Plugin.TenMicron.Tests.ModelManagement {
             Action act = () => sut.GenerateGoldenSpiral(numPoints: ModelPointGenerator.MAX_POINTS + 1, SeaHorizon);
 
             act.Should().Throw<Exception>().WithMessage("*do not support more than*");
+        }
+
+        private static MountInfo ConnectedMount(int maxModelPoints) {
+            return new MountInfo { Connected = true, MeridianLimitDegrees = 10, MaxModelPoints = maxModelPoints };
+        }
+
+        [Test, CancelAfter(60000)]
+        public void GenerateGoldenSpiral_MountSupports1000_Generates1000Points() {
+            var sut = BuildSut(mountInfo: ConnectedMount(1000));
+
+            var points = sut.GenerateGoldenSpiral(numPoints: 1000, SeaHorizon);
+
+            points.Count(p => p.ModelPointState == ModelPointStateEnum.Generated).Should().Be(1000);
+        }
+
+        [Test]
+        public void GenerateGoldenSpiral_AboveConnectedMountLimit_Throws() {
+            var sut = BuildSut(mountInfo: ConnectedMount(1000));
+
+            Action act = () => sut.GenerateGoldenSpiral(numPoints: 1001, SeaHorizon);
+
+            act.Should().Throw<Exception>().WithMessage("*do not support more than 1000 *");
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void GenerateGoldenSpiral_RealOrDisconnectedMount_LimitIs100(bool connected) {
+            // A disconnected mount's limit is ignored, even if a stale value says otherwise
+            var mountInfo = connected ? ConnectedMount(100) : new MountInfo { Connected = false, MaxModelPoints = 1000 };
+            var sut = BuildSut(mountInfo: mountInfo);
+
+            Action act = () => sut.GenerateGoldenSpiral(numPoints: 101, SeaHorizon);
+
+            sut.MaxPoints.Should().Be(100);
+            act.Should().Throw<Exception>().WithMessage("*more than 100 *");
+        }
+
+        [Test]
+        public void MaxPoints_NoMountInfo_Is100() {
+            var mountMediator = new Mock<IMountMediator>();
+            var sut = BuildSut(mountMediator: mountMediator);
+            mountMediator.Setup(m => m.GetInfo()).Returns((MountInfo)null);
+
+            sut.MaxPoints.Should().Be(100);
+        }
+
+        [TestCase(100)]
+        [TestCase(1000)]
+        public void GenerateSiderealPath_TooManyPoints_ScalesToMountLimit(int limit) {
+            NinaAssetGate.RequireNinaDatabase();
+            var options = MockOptionsBuilder.Build(minAltitude: 0, maxAltitude: 90);
+            var sut = BuildSut(options, mountInfo: ConnectedMount(limit));
+            var start = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            // A circumpolar object, so that nearly every point along a full day is valid
+            var coords = new Coordinates(ra: Angle.ByHours(6), dec: Angle.ByDegree(70), epoch: Epoch.JNOW, dateTime: new NINA.Joko.Plugin.TenMicron.Utility.ConstantDateTime(start));
+
+            var points = sut.GenerateSiderealPath(coords, Angle.ByDegree(0.25), startTime: start, endTime: start + TimeSpan.FromHours(23), SeaHorizon);
+
+            points.Count(p => p.ModelPointState == ModelPointStateEnum.Generated).Should().BeInRange(limit * 8 / 10, limit);
         }
 
         [Test]

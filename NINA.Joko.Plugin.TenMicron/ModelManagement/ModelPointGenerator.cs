@@ -33,9 +33,10 @@ namespace NINA.Joko.Plugin.TenMicron.ModelManagement {
         // horizon, altitude bounds, or azimuth bounds exclude every candidate (or nearly so), the
         // search will never satisfy `validPoints == numPoints` and would otherwise grow
         // `currentNumPoints` linearly toward int.MaxValue. Cap exploration to keep the worst case
-        // bounded and return whatever was generated. 2000 is well above what a real mount needs
-        // (MAX_POINTS = 100); needing more implies the user's constraints reject nearly all sky.
-        private const int MAX_CANDIDATES = 2_000;
+        // bounded and return whatever was generated. The cap scales with the mount's point limit
+        // (2000 for a real mount, which supports 100 points); needing more than 20 candidates per
+        // point implies the user's constraints reject nearly all sky.
+        private const int CANDIDATES_PER_POINT = 20;
 
         // Epsilon to optimize average nearest neighbor distance
         private const double EPSILON = 0.36d;
@@ -56,6 +57,13 @@ namespace NINA.Joko.Plugin.TenMicron.ModelManagement {
             this.mountMediator = mountMediator;
         }
 
+        public int MaxPoints {
+            get {
+                var mountInfo = mountMediator.GetInfo();
+                return mountInfo != null && mountInfo.Connected ? mountInfo.MaxModelPoints : MAX_POINTS;
+            }
+        }
+
         // Signed hour angle of an alt/az position expressed in minutes of time, relative to the
         // upper meridian: 0 at transit, negative east of the meridian, positive west, +/-720 at
         // the lower meridian. Pure spherical trigonometry - no clock or sidereal time involved,
@@ -72,8 +80,9 @@ namespace NINA.Joko.Plugin.TenMicron.ModelManagement {
         }
 
         public List<ModelPoint> GenerateGoldenSpiral(int numPoints, CustomHorizon horizon) {
-            if (numPoints > MAX_POINTS) {
-                throw new Exception($"10u mounts do not support more than {MAX_POINTS} points");
+            var maxPoints = MaxPoints;
+            if (numPoints > maxPoints) {
+                throw new Exception($"10u mounts do not support more than {maxPoints} points");
             } else if (numPoints < 3) {
                 throw new Exception("At least 3 points required for a viable model");
             }
@@ -82,7 +91,7 @@ namespace NINA.Joko.Plugin.TenMicron.ModelManagement {
             var points = new List<ModelPoint>();
 
             int minViableNumPoints = 0;
-            int maxViableNumPoints = MAX_CANDIDATES;
+            int maxViableNumPoints = CANDIDATES_PER_POINT * maxPoints;
             int currentNumPoints = numPoints;
             var latitudeDegrees = profileService.ActiveProfile.AstrometrySettings.Latitude;
             while (true) {
@@ -141,7 +150,7 @@ namespace NINA.Joko.Plugin.TenMicron.ModelManagement {
                     // When we got at least some valid points, grow linearly (close to target);
                     // when we got zero, double the candidate count to reach the cap in O(log N)
                     // outer iterations rather than O(N) — otherwise sky-rejecting constraints
-                    // would burn millions of NOVAS transforms before hitting MAX_CANDIDATES.
+                    // would burn millions of NOVAS transforms before hitting the candidate cap.
                     minViableNumPoints = currentNumPoints;
                     var linearGrowth = currentNumPoints + (numPoints - validPoints);
                     var geometricGrowth = validPoints == 0 ? currentNumPoints * 2 : currentNumPoints;
@@ -206,6 +215,7 @@ namespace NINA.Joko.Plugin.TenMicron.ModelManagement {
             var points = new List<ModelPoint>();
             var decJitterSigmaDegrees = this.options.DecJitterSigmaDegrees;
             var latitudeDegrees = profileService.ActiveProfile.AstrometrySettings.Latitude;
+            var maxPoints = MaxPoints;
             while (true) {
                 points.Clear();
                 int validPoints = 0;
@@ -264,11 +274,11 @@ namespace NINA.Joko.Plugin.TenMicron.ModelManagement {
                     currentTime += raDeltaTime;
                 }
 
-                if (validPoints <= MAX_POINTS) {
+                if (validPoints <= maxPoints) {
                     return points;
                 } else {
                     // We have too many points, so increase until we're below the limit. This algorithm is guaranteed to converge as we always increase the ra delta
-                    var increaseRatio = (double)validPoints / MAX_POINTS;
+                    var increaseRatio = (double)validPoints / maxPoints;
                     var nextRaDelta = Angle.ByDegree(raDelta.Degree * increaseRatio);
                     Logger.Info($"Too many points ({validPoints}) generated with RA delta ({raDelta}). Increasing to {nextRaDelta}");
 

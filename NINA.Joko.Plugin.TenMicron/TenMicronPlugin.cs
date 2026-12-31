@@ -51,9 +51,7 @@ namespace NINA.Joko.Plugin.TenMicron {
                 Settings.Default.Save();
             }
 
-            if (TenMicronOptions == null) {
-                TenMicronOptions = new TenMicronOptions(profileService);
-            }
+            GetOrCreateOptions(profileService);
 
             ResetModelBuilderDefaultsCommand = new RelayCommand(TenMicronOptions.ResetDefaults);
 
@@ -64,11 +62,18 @@ namespace NINA.Joko.Plugin.TenMicron {
             DateTime = new SystemDateTime();
             ModelAccessor = new ModelAccessor(telescopeMediator, MountModelMediator, DateTime);
             ModelPointGenerator = new ModelPointGenerator(profileService, telescopeMediator, weatherDataMediator, TenMicronOptions, MountMediator);
-            ModelBuilder = new ModelBuilder(profileService, MountModelMediator, Mount, telescopeMediator, domeMediator, cameraMediator, domeSynchronization, plateSolverFactory, imagingMediator, filterWheelMediator, weatherDataMediator);
+            ModelBuilder = new ModelBuilder(profileService, MountModelMediator, Mount, telescopeMediator, domeMediator, cameraMediator, domeSynchronization, plateSolverFactory, imagingMediator, filterWheelMediator, weatherDataMediator, MountMediator, TenMicronOptions);
             MountModelBuilderMediator = new MountModelBuilderMediator();
         }
 
         public static TenMicronOptions TenMicronOptions { get; private set; }
+
+        public static TenMicronOptions GetOrCreateOptions(IProfileService profileService) {
+            if (TenMicronOptions == null) {
+                TenMicronOptions = new TenMicronOptions(profileService);
+            }
+            return TenMicronOptions;
+        }
 
         public ICommand ResetModelBuilderDefaultsCommand { get; private set; }
 

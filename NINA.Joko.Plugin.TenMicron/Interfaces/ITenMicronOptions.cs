@@ -80,6 +80,18 @@ namespace NINA.Joko.Plugin.TenMicron.Interfaces {
 
         double DecJitterSigmaDegrees { get; set; }
 
+        bool MockMountEnabled { get; set; }
+
+        string MockModelName { get; set; }
+
+        string MockFirmwareVersion { get; set; }
+
+        int MockMaxModelPoints { get; set; }
+
+        MockSlewModeEnum MockSlewMode { get; set; }
+
+        MockExposureModeEnum MockExposureMode { get; set; }
+
         void ResetDefaults();
     }
 }

@@ -9,6 +9,7 @@
     xmlns:ninactrl="clr-namespace:NINA.CustomControlLibrary;assembly=NINA.CustomControlLibrary"
     xmlns:rules="clr-namespace:NINA.Core.Utility.ValidationRules;assembly=NINA.Core"
     xmlns:tmconverters="clr-namespace:NINA.Joko.Plugin.TenMicron.Converters"
+    xmlns:tmmodel="clr-namespace:NINA.Joko.Plugin.TenMicron.Model"
     xmlns:tmrules="clr-namespace:NINA.Joko.Plugin.TenMicron.ValidationRules"
     xmlns:util="clr-namespace:NINA.Core.Utility;assembly=NINA.Core"
     xmlns:xceed="http://schemas.xceed.com/wpf/xaml/toolkit"
@@ -28,13 +29,13 @@
     <tmconverters:ColorAndBooleanToTransparentMultiBinding x:Key="TM_ColorAndBooleanToTransparentMultiBinding" />
     <tmconverters:IntZeroBooleanMultiConverter x:Key="TM_IntZeroBooleanMultiConverter" />
     <TextBlock x:Key="Placeholder_Tooltip" Text="Placeholder text" />
-    <TextBlock x:Key="Stars_Tooltip" Text="Number of stars to include in the model. Must be at least 3, and no more than 100" />
+    <TextBlock x:Key="Stars_Tooltip" Text="Number of stars to include in the model. Must be at least 3, and no more than the mount supports" />
     <TextBlock x:Key="PointGenerator_Tooltip" Text="The algorithm used to generate points for an alignment model. Golden Spiral is used for a full sky model, and Sidereal Path generates points along the sidereal path of an RA/DEC coordinate" />
     <TextBlock x:Key="SiderealTrackStartTime_Tooltip" Text="The object's location at this time is used as the first point. Points are added along the way over the RA Delta interval until the end time" />
     <TextBlock x:Key="SiderealTrackEndTime_Tooltip" Text="The object's location at this time is used as the last point. Points are added along the way over the RA Delta interval" />
     <TextBlock x:Key="SiderealTrackStartTimeOffset_Tooltip" Text="Offset, in minutes, relative to the selected time provider to start point generation for the target object" />
     <TextBlock x:Key="SiderealTrackEndTimeOffset_Tooltip" Text="Offset, in minutes, relative to the selected time provider to end point generation for the target object" />
-    <TextBlock x:Key="SiderealTrackRADeltaDegrees_Tooltip" Text="Interval, in degrees, to place points along the target's sidereal track. If this is too small, an interval is chosen that will produce 90 points" />
+    <TextBlock x:Key="SiderealTrackRADeltaDegrees_Tooltip" Text="Interval, in degrees, to place points along the target's sidereal track. If this is too small, the interval is increased until there are no more points than the connected mount supports" />
     <TextBlock x:Key="BuilderRetries_Tooltip" Text="How many time to retry model building when individual points fail. This will only reprocess failed points by re-using previous successful solves" />
     <TextBlock x:Key="MaxFailedPoints_Tooltip" Text="After a build iteration, another iteration isn't attempted if there are more than this many failed points" />
     <TextBlock x:Key="MaxPointRMS_Tooltip" Text="After a build iteration, any point with an RMS greater than this value will be treated as a failed point during a retry" />
@@ -67,6 +68,9 @@
                 <RowDefinition />
                 <RowDefinition />
                 <RowDefinition />
+                <RowDefinition />
+                <RowDefinition />
+                <RowDefinition />
             </Grid.RowDefinitions>
             <Grid.Resources>
                 <TextBlock x:Key="LogCommands_Tooltip" Text="If enabled, every 10u command sent and response received will be logged at INFO level in the NINA log" />
@@ -88,6 +92,12 @@
                 <TextBlock x:Key="WolBroadcastIP_Tooltip" Text="The IP address to use for broadcasting the WOL packet to power on the mount. This might not be needed based on your network setup, but try setting this if Power On from the Mount Info pane doesn't work." />
                 <TextBlock x:Key="DisableDATModelBuild_Tooltip" Text="Disables Dual-Axis Tracking during model build. This is off by default and shouldn't be necessary, but is available in case you want to experiment with it." />
                 <TextBlock x:Key="DecJitterSigma_Tooltip" Text="When creating a sidereal path model, points are randomly jittered along the dec arc. This parameter controls how wide this can vary, with the maximum distance being 3 * sigma." />
+                <TextBlock x:Key="MockMount_Tooltip" Text="A simulated mount for testing. Requires the ASCOM telescope simulator (ASCOM.Simulator.Telescope). After ticking the box, rescan telescopes and '10u Mock Mount' appears in the telescope list. Changed settings take effect on reconnect" />
+                <TextBlock x:Key="MockModelName_Tooltip" Text="The mount model the mock reports, without the 10micron prefix. An unsupported model is rejected, as for a real mount" />
+                <TextBlock x:Key="MockFirmwareVersion_Tooltip" Text="The firmware version the mock reports, such as 3.2.0" />
+                <TextBlock x:Key="MockMaxModelPoints_Tooltip" Text="The maximum number of alignment model points the mock accepts. Must be at least 3" />
+                <TextBlock x:Key="MockSlewMode_Tooltip" Text="Instant jumps straight to each target. Simulator slews at the ASCOM telescope simulator's speed. NINA still waits after every slew, so for a fast run set NINA's telescope settle time to 0 and lower the device polling interval before building" />
+                <TextBlock x:Key="MockExposureMode_Tooltip" Text="Instant skips the exposure and plate solve and fabricates a result. Actual exposes with the connected camera and plate solves" />
             </Grid.Resources>
             <TextBlock
                 Grid.Row="0"
@@ -492,6 +502,160 @@
                 VerticalAlignment="Center"
                 IsChecked="{Binding DisableDATModelBuild}"
                 ToolTip="{StaticResource DisableDATModelBuild_Tooltip}" />
+
+            <TextBlock
+                Grid.Row="20"
+                Grid.Column="0"
+                Margin="0,15,0,0"
+                HorizontalAlignment="Left"
+                VerticalAlignment="Center"
+                FontSize="18"
+                Text="Mock mount"
+                ToolTip="{StaticResource MockMount_Tooltip}" />
+            <TextBlock
+                Grid.Row="21"
+                Grid.Column="0"
+                HorizontalAlignment="Left"
+                VerticalAlignment="Center"
+                Text="Enable mock mount"
+                ToolTip="{StaticResource MockMount_Tooltip}" />
+            <CheckBox
+                Grid.Row="21"
+                Grid.Column="1"
+                Grid.ColumnSpan="2"
+                MinWidth="80"
+                Margin="5,5,0,0"
+                HorizontalAlignment="Left"
+                VerticalAlignment="Center"
+                IsChecked="{Binding MockMountEnabled}"
+                ToolTip="{StaticResource MockMount_Tooltip}" />
+            <Grid
+                Grid.Row="22"
+                Grid.Column="0"
+                Grid.ColumnSpan="3"
+                Visibility="{Binding MockMountEnabled, Converter={StaticResource BooleanToVisibilityCollapsedConverter}}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition />
+                    <ColumnDefinition />
+                    <ColumnDefinition />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition />
+                    <RowDefinition />
+                    <RowDefinition />
+                    <RowDefinition />
+                    <RowDefinition />
+                </Grid.RowDefinitions>
+                <TextBlock
+                    Grid.Row="0"
+                    Grid.Column="0"
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Center"
+                    Text="Model name"
+                    ToolTip="{StaticResource MockModelName_Tooltip}" />
+                <TextBox
+                    Grid.Row="0"
+                    Grid.Column="1"
+                    Grid.ColumnSpan="2"
+                    MinWidth="120"
+                    Margin="5,5,0,0"
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Center"
+                    Text="{Binding MockModelName, UpdateSourceTrigger=LostFocus}"
+                    ToolTip="{StaticResource MockModelName_Tooltip}" />
+                <TextBlock
+                    Grid.Row="1"
+                    Grid.Column="0"
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Center"
+                    Text="Firmware version"
+                    ToolTip="{StaticResource MockFirmwareVersion_Tooltip}" />
+                <TextBox
+                    Grid.Row="1"
+                    Grid.Column="1"
+                    Grid.ColumnSpan="2"
+                    MinWidth="120"
+                    Margin="5,5,0,0"
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Center"
+                    Text="{Binding MockFirmwareVersion, UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}"
+                    ToolTip="{StaticResource MockFirmwareVersion_Tooltip}" />
+                <TextBlock
+                    Grid.Row="2"
+                    Grid.Column="0"
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Center"
+                    Text="Maximum model points"
+                    ToolTip="{StaticResource MockMaxModelPoints_Tooltip}" />
+                <ninactrl:UnitTextBox
+                    Grid.Row="2"
+                    Grid.Column="1"
+                    Grid.ColumnSpan="2"
+                    MinWidth="80"
+                    Margin="5,5,0,0"
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Center"
+                    ToolTip="{StaticResource MockMaxModelPoints_Tooltip}"
+                    Unit="points">
+                    <Binding Path="MockMaxModelPoints" UpdateSourceTrigger="LostFocus" ValidatesOnExceptions="True">
+                        <Binding.ValidationRules>
+                            <rules:IntRangeRule>
+                                <rules:IntRangeRule.ValidRange>
+                                    <rules:IntRangeChecker Minimum="3" />
+                                </rules:IntRangeRule.ValidRange>
+                            </rules:IntRangeRule>
+                        </Binding.ValidationRules>
+                    </Binding>
+                </ninactrl:UnitTextBox>
+                <TextBlock
+                    Grid.Row="3"
+                    Grid.Column="0"
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Center"
+                    Text="Slew mode"
+                    ToolTip="{StaticResource MockSlewMode_Tooltip}" />
+                <ComboBox
+                    Grid.Row="3"
+                    Grid.Column="1"
+                    Grid.ColumnSpan="2"
+                    MinWidth="120"
+                    Margin="5,5,0,0"
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Center"
+                    ItemsSource="{Binding Source={util:EnumBindingSource {x:Type tmmodel:MockSlewModeEnum}}}"
+                    SelectedItem="{Binding MockSlewMode}"
+                    ToolTip="{StaticResource MockSlewMode_Tooltip}">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding Converter={StaticResource TM_EnumStaticDescriptionValueConverter}}" />
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+                <TextBlock
+                    Grid.Row="4"
+                    Grid.Column="0"
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Center"
+                    Text="Exposure mode"
+                    ToolTip="{StaticResource MockExposureMode_Tooltip}" />
+                <ComboBox
+                    Grid.Row="4"
+                    Grid.Column="1"
+                    Grid.ColumnSpan="2"
+                    MinWidth="120"
+                    Margin="5,5,0,0"
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Center"
+                    ItemsSource="{Binding Source={util:EnumBindingSource {x:Type tmmodel:MockExposureModeEnum}}}"
+                    SelectedItem="{Binding MockExposureMode}"
+                    ToolTip="{StaticResource MockExposureMode_Tooltip}">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding Converter={StaticResource TM_EnumStaticDescriptionValueConverter}}" />
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+            </Grid>
         </Grid>
     </DataTemplate>
 </ResourceDictionary>

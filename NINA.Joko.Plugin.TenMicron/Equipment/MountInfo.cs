@@ -12,6 +12,7 @@
 
 using NINA.Equipment.Equipment;
 using NINA.Joko.Plugin.TenMicron.Model;
+using NINA.Joko.Plugin.TenMicron.ModelManagement;
 
 namespace NINA.Joko.Plugin.TenMicron.Equipment {
 
@@ -35,6 +36,30 @@ namespace NINA.Joko.Plugin.TenMicron.Equipment {
             set {
                 if (productFirmware != value) {
                     productFirmware = value;
+                    RaisePropertyChanged();
+                }
+            }
+        }
+
+        private bool isMock;
+
+        public bool IsMock {
+            get => isMock;
+            set {
+                if (isMock != value) {
+                    isMock = value;
+                    RaisePropertyChanged();
+                }
+            }
+        }
+
+        private int maxModelPoints = ModelPointGenerator.MAX_POINTS;
+
+        public int MaxModelPoints {
+            get => maxModelPoints;
+            set {
+                if (maxModelPoints != value) {
+                    maxModelPoints = value;
                     RaisePropertyChanged();
                 }
             }

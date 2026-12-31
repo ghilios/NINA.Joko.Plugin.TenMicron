@@ -391,11 +391,11 @@
                     VerticalAlignment="Center"
                     Unit="stars"
                     ToolTip="{StaticResource Stars_Tooltip}">
-                    <Binding Path="GoldenSpiralPointCount" UpdateSourceTrigger="LostFocus">
+                    <Binding Path="GoldenSpiralPointCount" UpdateSourceTrigger="LostFocus" ValidatesOnExceptions="True">
                         <Binding.ValidationRules>
                             <rules:IntRangeRule>
                                 <rules:IntRangeRule.ValidRange>
-                                    <rules:IntRangeChecker Maximum="100" Minimum="3" />
+                                    <rules:IntRangeChecker Minimum="3" />
                                 </rules:IntRangeRule.ValidRange>
                             </rules:IntRangeRule>
                         </Binding.ValidationRules>

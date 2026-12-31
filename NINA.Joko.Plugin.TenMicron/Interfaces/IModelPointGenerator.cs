@@ -20,6 +20,9 @@ namespace NINA.Joko.Plugin.TenMicron.Interfaces {
 
     public interface IModelPointGenerator {
 
+        // The most points a model can have on the connected mount
+        int MaxPoints { get; }
+
         List<ModelPoint> GenerateGoldenSpiral(int numPoints, CustomHorizon horizon);
 
         List<ModelPoint> GenerateSiderealPath(Coordinates coordinates, Angle raDelta, DateTime startTime, DateTime endTime, CustomHorizon horizon);

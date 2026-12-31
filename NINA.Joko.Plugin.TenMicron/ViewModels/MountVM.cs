@@ -243,9 +243,14 @@ namespace NINA.Joko.Plugin.TenMicron.ViewModels {
                         MountInfo.ProductFirmware = productFirmware;
                         MountInfo.MountId = mount.GetId();
                         MountInfo.Status = MountStatusEnum.Unknown;
-                        Options.DriverID = profileService.ActiveProfile.TelescopeSettings.Id;
+                        MountInfo.IsMock = MountUtility.IsMockMount(deviceInfo.DeviceId);
+                        MountInfo.MaxModelPoints = MountUtility.GetMaxModelPoints(deviceInfo.DeviceId, options);
 
-                        UpdateAddressConfig();
+                        // The saved connection settings belong to the real mount, so the mock leaves them alone
+                        if (!MountInfo.IsMock) {
+                            Options.DriverID = profileService.ActiveProfile.TelescopeSettings.Id;
+                            UpdateAddressConfig();
+                        }
                         supportedMountConnected = true;
                         MountInfo.Connected = true;
 

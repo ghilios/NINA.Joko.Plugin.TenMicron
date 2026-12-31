@@ -17,6 +17,7 @@ using NINA.Core.Utility.Notification;
 using NINA.Equipment.Interfaces.Mediator;
 using NINA.Joko.Plugin.TenMicron.Interfaces;
 using NINA.Joko.Plugin.TenMicron.Model;
+using NINA.Joko.Plugin.TenMicron.ModelManagement;
 using NINA.Sequencer.SequenceItem;
 using NINA.Sequencer.Validations;
 using System;
@@ -60,7 +61,8 @@ namespace NINA.Joko.Plugin.TenMicron.SequenceItems {
                 MaxFailedPoints = MaxFailedPoints,
                 BuilderNumRetries = BuilderNumRetries,
                 MaxPointRMS = MaxPointRMS,
-                GoldenSpiralPointCount = GoldenSpiralPointCount
+                // The count may exceed the connected mount's limit, which Validate reports
+                SavedGoldenSpiralPointCount = GoldenSpiralPointCount
             };
             return cloned;
         }
@@ -122,13 +124,27 @@ namespace NINA.Joko.Plugin.TenMicron.SequenceItems {
 
         private int goldenSpiralPointCount;
 
-        [JsonProperty]
         public int GoldenSpiralPointCount {
             get => goldenSpiralPointCount;
             set {
                 if (goldenSpiralPointCount != value) {
+                    var maxPoints = modelPointGenerator.MaxPoints;
+                    if (value < 3 || value > maxPoints) {
+                        throw new ArgumentException($"GoldenSpiralPointCount must be between 3 and {maxPoints}, inclusive", nameof(GoldenSpiralPointCount));
+                    }
+                    SavedGoldenSpiralPointCount = value;
+                }
+            }
+        }
+
+        // Saved sequences load whatever the mount connected at the time, so this accepts any count
+        [JsonProperty(nameof(GoldenSpiralPointCount))]
+        private int SavedGoldenSpiralPointCount {
+            get => goldenSpiralPointCount;
+            set {
+                if (goldenSpiralPointCount != value) {
                     goldenSpiralPointCount = value;
-                    RaisePropertyChanged();
+                    RaisePropertyChanged(nameof(GoldenSpiralPointCount));
                     UpdateModelPoints();
                 }
             }
@@ -167,6 +183,7 @@ namespace NINA.Joko.Plugin.TenMicron.SequenceItems {
         }
 
         private ImmutableList<ModelPoint> ModelPoints = ImmutableList.Create<ModelPoint>();
+        private bool pointCountExceededLimit;
 
         private void UpdateModelPoints() {
             try {
@@ -182,8 +199,17 @@ namespace NINA.Joko.Plugin.TenMicron.SequenceItems {
             if (!mountMediator.GetInfo().Connected) {
                 i.Add("10u mount not connected");
             }
-            if (!cameraMediator.GetInfo().Connected) {
+            if (!ModelBuilder.UsesInstantMockExposures(mountMediator, options) && !cameraMediator.GetInfo().Connected) {
                 i.Add("Camera not connected");
+            }
+            var maxPoints = modelPointGenerator.MaxPoints;
+            if (GoldenSpiralPointCount > maxPoints) {
+                pointCountExceededLimit = true;
+                i.Add($"The connected mount supports at most {maxPoints} points, but {GoldenSpiralPointCount} are requested");
+            } else if (pointCountExceededLimit) {
+                // Generation failed while over the limit, such as before a mount with a higher limit was connected
+                pointCountExceededLimit = false;
+                UpdateModelPoints();
             }
             if (ModelPoints.Count < 3) {
                 i.Add($"Model builds require at least 3 points. Only {ModelPoints.Count} points were generated");

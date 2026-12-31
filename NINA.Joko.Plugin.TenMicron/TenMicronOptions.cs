@@ -156,8 +156,9 @@ namespace NINA.Joko.Plugin.TenMicron {
             get => goldenSpiralStarCount;
             set {
                 if (goldenSpiralStarCount != value) {
-                    if (value < 3 || value > ModelPointGenerator.MAX_POINTS) {
-                        throw new ArgumentException($"GoldenSpiralStarCount must be between 3 and {ModelPointGenerator.MAX_POINTS}, inclusive", "GoldenSpiralStarCount");
+                    var maxStarCount = MockMountEnabled ? Math.Max(ModelPointGenerator.MAX_POINTS, MockMaxModelPoints) : ModelPointGenerator.MAX_POINTS;
+                    if (value < 3 || value > maxStarCount) {
+                        throw new ArgumentException($"GoldenSpiralStarCount must be between 3 and {maxStarCount}, inclusive", "GoldenSpiralStarCount");
                     }
                     goldenSpiralStarCount = value;
                     optionsAccessor.SetValueInt32("GoldenSpiralStarCount", goldenSpiralStarCount);

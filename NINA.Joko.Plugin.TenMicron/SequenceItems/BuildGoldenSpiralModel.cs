@@ -167,6 +167,7 @@ namespace NINA.Joko.Plugin.TenMicron.SequenceItems {
         }
 
         private ImmutableList<ModelPoint> ModelPoints = ImmutableList.Create<ModelPoint>();
+        private bool pointCountExceededLimit;
 
         private void UpdateModelPoints() {
             try {
@@ -184,6 +185,15 @@ namespace NINA.Joko.Plugin.TenMicron.SequenceItems {
             }
             if (!cameraMediator.GetInfo().Connected) {
                 i.Add("Camera not connected");
+            }
+            var maxPoints = modelPointGenerator.MaxPoints;
+            if (GoldenSpiralPointCount > maxPoints) {
+                pointCountExceededLimit = true;
+                i.Add($"The connected mount supports at most {maxPoints} points, but {GoldenSpiralPointCount} are requested");
+            } else if (pointCountExceededLimit) {
+                // Generation failed while over the limit, such as before a mount with a higher limit was connected
+                pointCountExceededLimit = false;
+                UpdateModelPoints();
             }
             if (ModelPoints.Count < 3) {
                 i.Add($"Model builds require at least 3 points. Only {ModelPoints.Count} points were generated");

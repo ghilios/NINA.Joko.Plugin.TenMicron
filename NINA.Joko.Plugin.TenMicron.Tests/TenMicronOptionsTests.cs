@@ -71,6 +71,21 @@ namespace NINA.Joko.Plugin.TenMicron.Tests {
             options.MockMaxModelPoints.Should().Be(3);
         }
 
+        [TestCase(false, 1000, 100)]
+        [TestCase(true, 1000, 1000)]
+        [TestCase(true, 50, 100)]
+        public void GoldenSpiralStarCount_UpperBound_FollowsMockSettings(bool mockEnabled, int mockMax, int expectedBound) {
+            var options = CreateOptions();
+            options.MockMountEnabled = mockEnabled;
+            options.MockMaxModelPoints = mockMax;
+
+            options.GoldenSpiralStarCount = expectedBound;
+            Action act = () => options.GoldenSpiralStarCount = expectedBound + 1;
+
+            act.Should().Throw<ArgumentException>().WithMessage($"*{expectedBound}*");
+            options.GoldenSpiralStarCount.Should().Be(expectedBound);
+        }
+
         [Test]
         public void ResetDefaults_LeavesMockSettingsAlone() {
             var options = CreateOptions();

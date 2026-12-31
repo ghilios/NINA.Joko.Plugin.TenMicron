@@ -1,4 +1,4 @@
-#region "copyright"
+﻿#region "copyright"
 
 /*
     Copyright © 2021 - 2021 George Hilios <ghilios+NINA@googlemail.com>
@@ -139,16 +139,27 @@ namespace NINA.Joko.Plugin.TenMicron.Tests.Equipment.Mock {
         }
 
         [Test]
-        public async Task Instant_slew_returns_false_when_sync_fails() {
+        public async Task Instant_slew_falls_back_to_a_simulator_slew_when_sync_is_refused() {
             inner.Setup(x => x.Sync(It.IsAny<Coordinates>())).Returns(false);
             await telescope.Connect(CancellationToken.None);
 
-            (await telescope.SlewToCoordinates(target, CancellationToken.None)).Should().BeFalse();
+            (await telescope.SlewToCoordinates(target, CancellationToken.None)).Should().BeTrue();
+            inner.Verify(x => x.SlewToCoordinates(target, It.IsAny<CancellationToken>()), Times.Once);
         }
 
         [Test]
-        public async Task Instant_slew_returns_false_when_sync_throws() {
-            inner.Setup(x => x.Sync(It.IsAny<Coordinates>())).Throws(new InvalidOperationException("parked"));
+        public async Task Instant_slew_falls_back_to_a_simulator_slew_when_sync_throws() {
+            inner.Setup(x => x.Sync(It.IsAny<Coordinates>())).Throws(new InvalidOperationException("sync failed"));
+            await telescope.Connect(CancellationToken.None);
+
+            (await telescope.SlewToCoordinates(target, CancellationToken.None)).Should().BeTrue();
+            inner.Verify(x => x.SlewToCoordinates(target, It.IsAny<CancellationToken>()), Times.Once);
+        }
+
+        [Test]
+        public async Task Instant_slew_reports_failure_when_the_fallback_slew_also_fails() {
+            inner.Setup(x => x.Sync(It.IsAny<Coordinates>())).Returns(false);
+            inner.Setup(x => x.SlewToCoordinates(It.IsAny<Coordinates>(), It.IsAny<CancellationToken>())).ReturnsAsync(false);
             await telescope.Connect(CancellationToken.None);
 
             (await telescope.SlewToCoordinates(target, CancellationToken.None)).Should().BeFalse();

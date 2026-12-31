@@ -1,4 +1,4 @@
-#region "copyright"
+﻿#region "copyright"
 
 /*
     Copyright © 2021 - 2021 George Hilios <ghilios+NINA@googlemail.com>
@@ -45,6 +45,7 @@ namespace NINA.Joko.Plugin.TenMicron.Equipment.Mock {
 
         private const int TrackingPollAttempts = 10;
         private const int SyncRetryMilliseconds = 150;
+        private bool instantSlewWarningShown;
 
         public MockTelescope(ITelescope inner, ITenMicronOptions options, MockMountState state = null) {
             this.inner = inner;
@@ -106,22 +107,41 @@ namespace NINA.Joko.Plugin.TenMicron.Equipment.Mock {
                     return false;
                 }
 
-                // A slew starts tracking, and the simulator refuses to sync without it
-                inner.TrackingEnabled = true;
-                for (var attempt = 0; attempt < TrackingPollAttempts && !inner.TrackingEnabled; attempt++) {
-                    await Task.Delay(TrackingPollMilliseconds, token);
-                }
-
-                if (inner.Sync(coordinates)) {
+                if (await TrySyncTo(coordinates, token)) {
                     return true;
                 }
-                await Task.Delay(SyncRetryMilliseconds, token);
-                return inner.Sync(coordinates);
             } catch (OperationCanceledException) {
                 return false;
             } catch (Exception e) {
                 Logger.Error($"{MockMountName} failed to sync the simulator to {coordinates}", e);
-                return false;
+            }
+
+            // The simulator did not jump. NINA ignores a failed slew, so leaving the simulator where it
+            // was would silently record every model point at the same position. Slew there for real instead.
+            WarnInstantSlewUnavailable();
+            return await inner.SlewToCoordinates(coordinates, token);
+        }
+
+        private async Task<bool> TrySyncTo(Coordinates coordinates, CancellationToken token) {
+            // A slew starts tracking, and the simulator refuses to sync without it
+            inner.TrackingEnabled = true;
+            for (var attempt = 0; attempt < TrackingPollAttempts && !inner.TrackingEnabled; attempt++) {
+                await Task.Delay(TrackingPollMilliseconds, token);
+            }
+
+            if (inner.Sync(coordinates)) {
+                return true;
+            }
+            await Task.Delay(SyncRetryMilliseconds, token);
+            return inner.Sync(coordinates);
+        }
+
+        private void WarnInstantSlewUnavailable() {
+            var reason = $"the simulator refused to sync. Check that \"Can Sync\" is enabled in the {SimulatorProgId} setup";
+            Logger.Warning($"{MockMountName} could not jump instantly because {reason}. Slewing the simulator instead");
+            if (!instantSlewWarningShown) {
+                instantSlewWarningShown = true;
+                Notification.ShowWarning($"{MockMountName} cannot slew instantly because {reason}. Using timed simulator slews instead");
             }
         }
 

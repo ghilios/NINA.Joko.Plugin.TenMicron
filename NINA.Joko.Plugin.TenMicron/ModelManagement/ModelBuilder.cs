@@ -992,7 +992,11 @@ namespace NINA.Joko.Plugin.TenMicron.ModelManagement {
 
         private Task<bool> FabricateAndCompleteProcessing(ModelBuilderState state, ModelPoint point, CancellationToken ct) {
             // Random.Shared is thread-safe, which matters because completion tasks can overlap
-            return CompleteProcessing(state, point, () => Task.Run(() => FabricateSolve(point.MountReportedRightAscension, point.MountReportedDeclination, Random.Shared), ct), ct);
+            return CompleteProcessing(state, point, async () => {
+                var solvedCoordinates = await Task.Run(() => FabricateSolve(point.MountReportedRightAscension, point.MountReportedDeclination, Random.Shared), ct);
+                ct.ThrowIfCancellationRequested();
+                return solvedCoordinates;
+            }, ct);
         }
 
         // Releases the processing semaphore on every path. getSolvedCoordinates returns JNow coordinates, or null if the point couldn't be solved
@@ -1018,7 +1022,7 @@ namespace NINA.Joko.Plugin.TenMicron.ModelManagement {
                 }
             } catch (OperationCanceledException) {
             } catch (Exception e) {
-                Logger.Error($"Exception during SolveAndCompleteProcessing for point: {point}", e);
+                Logger.Error($"Exception during CompleteProcessing for point: {point}", e);
             } finally {
                 point.ModelPointState = success ? ModelPointStateEnum.AddedToModel : ModelPointStateEnum.Failed;
                 Interlocked.Decrement(ref processingInProgressCount);

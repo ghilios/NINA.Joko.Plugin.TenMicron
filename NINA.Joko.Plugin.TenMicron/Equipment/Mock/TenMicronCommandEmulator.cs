@@ -47,7 +47,7 @@ namespace NINA.Joko.Plugin.TenMicron.Equipment.Mock {
         }
 
         private readonly object stateLock = new object();
-        private readonly IMockMountSimulator simulator;
+        private IMockMountSimulator simulator;
         private readonly string modelName;
         private readonly Version firmwareVersion;
         private readonly int maxModelPoints;
@@ -70,6 +70,13 @@ namespace NINA.Joko.Plugin.TenMicron.Equipment.Mock {
             this.modelName = modelName;
             this.firmwareVersion = firmwareVersion;
             this.maxModelPoints = maxModelPoints;
+        }
+
+        /// <summary>Replaces the simulator that positions and status are read from, keeping everything else</summary>
+        public void AttachSimulator(IMockMountSimulator newSimulator) {
+            lock (stateLock) {
+                simulator = newSimulator;
+            }
         }
 
         public string HandleString(string command) {

@@ -28,6 +28,7 @@ namespace NINA.Joko.Plugin.TenMicron.Equipment.Mock {
     public class MockMountProvider : IEquipmentProvider<ITelescope> {
         private readonly ITenMicronOptions options;
         private readonly Func<ITelescope> innerFactory;
+        private readonly MockMountState state = new MockMountState();
 
         [ImportingConstructor]
         public MockMountProvider(IProfileService profileService)
@@ -53,7 +54,7 @@ namespace NINA.Joko.Plugin.TenMicron.Equipment.Mock {
         public IList<ITelescope> GetEquipment() {
             var equipment = new List<ITelescope>();
             if (options.MockMountEnabled) {
-                equipment.Add(new MockTelescope(innerFactory(), options));
+                equipment.Add(new MockTelescope(innerFactory(), options, state));
             }
             return equipment;
         }

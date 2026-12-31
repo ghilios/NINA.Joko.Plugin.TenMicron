@@ -10,9 +10,11 @@
 
 #endregion "copyright"
 
+using System;
 using System.Collections.Immutable;
 using FluentAssertions;
 using Moq;
+using Newtonsoft.Json;
 using NINA.Astrometry.Interfaces;
 using NINA.Equipment.Equipment.MyCamera;
 using NINA.Equipment.Interfaces.Mediator;
@@ -83,10 +85,35 @@ namespace NINA.Joko.Plugin.TenMicron.Tests.SequenceItems {
             sut.Validate().Should().Be(expected);
         }
 
+        private void Load(int pointCount) => JsonConvert.PopulateObject($"{{\"GoldenSpiralPointCount\":{pointCount}}}", sut);
+
+        [TestCase(2)]
+        [TestCase(101)]
+        public void Setter_CountOutsideLimits_ThrowsAndKeepsOldValue(int pointCount) {
+            sut.GoldenSpiralPointCount = 50;
+
+            Action act = () => sut.GoldenSpiralPointCount = pointCount;
+
+            act.Should().Throw<ArgumentException>();
+            sut.GoldenSpiralPointCount.Should().Be(50);
+        }
+
+        [Test]
+        public void Load_CountAboveMountLimit_LoadsClonesAndIsReportedByValidate() {
+            Load(1000);
+
+            var clone = (BuildGoldenSpiralModel)sut.Clone();
+
+            clone.GoldenSpiralPointCount.Should().Be(1000);
+            clone.Validate().Should().BeFalse();
+            clone.Issues.Should().Contain(i => i.Contains("100 points"));
+            JsonConvert.SerializeObject(sut).Should().Contain("\"GoldenSpiralPointCount\":1000");
+        }
+
         [Test]
         public void Validate_LimitRaisedAfterFailedGeneration_RegeneratesPoints() {
             // A saved sequence can ask for 1000 points before the mount supporting them is connected
-            sut.GoldenSpiralPointCount = 1000;
+            Load(1000);
             sut.Validate().Should().BeFalse();
 
             generator.SetupGet(g => g.MaxPoints).Returns(1000);

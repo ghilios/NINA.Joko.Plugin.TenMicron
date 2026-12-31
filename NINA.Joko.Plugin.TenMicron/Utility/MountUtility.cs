@@ -16,6 +16,7 @@ using NINA.Core.Utility.Notification;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using NINA.Joko.Plugin.TenMicron.Interfaces;
+using NINA.Joko.Plugin.TenMicron.ModelManagement;
 using NINA.Joko.Plugin.TenMicron.Model;
 using NINA.Joko.Plugin.TenMicron.Equipment;
 
@@ -55,14 +56,12 @@ namespace NINA.Joko.Plugin.TenMicron.Utility {
 
         public const string MockMountDeviceId = "TenMicron.MockMount";
 
-        private const int MaxModelPoints = 100;
-
         public static bool IsMockMount(string deviceId) {
             return deviceId == MockMountDeviceId;
         }
 
         public static int GetMaxModelPoints(string deviceId, ITenMicronOptions options) {
-            return IsMockMount(deviceId) ? options.MockMaxModelPoints : MaxModelPoints;
+            return IsMockMount(deviceId) ? options.MockMaxModelPoints : ModelPointGenerator.MAX_POINTS;
         }
 
         public static MountAscomConfig GetMountAscomConfig(string driverId) =>

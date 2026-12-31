@@ -42,6 +42,7 @@ namespace NINA.Joko.Plugin.TenMicron.Tests.Equipment.Mock {
             inner.Setup(x => x.Sync(It.IsAny<Coordinates>())).Returns(true);
             inner.Setup(x => x.SlewToCoordinates(It.IsAny<Coordinates>(), It.IsAny<CancellationToken>())).ReturnsAsync(true);
             inner.SetupProperty(x => x.TrackingEnabled, false);
+            inner.SetupGet(x => x.Connected).Returns(true);
             options = MockOptionsBuilder.Build();
             telescope = new MockTelescope(inner.Object, options.Object);
             target = new Coordinates(Angle.ByHours(5), Angle.ByDegree(20), Epoch.JNOW);
@@ -160,6 +161,110 @@ namespace NINA.Joko.Plugin.TenMicron.Tests.Equipment.Mock {
 
             (await telescope.SlewToCoordinates(target, CancellationToken.None)).Should().BeFalse();
             inner.Verify(x => x.Sync(It.IsAny<Coordinates>()), Times.Never);
+        }
+
+        [Test]
+        public async Task Instant_slew_waits_for_tracking_to_be_reported_before_syncing() {
+            var reads = 0;
+            var reportedTracking = false;
+            var successfulSyncs = 0;
+            inner.SetupGet(x => x.TrackingEnabled).Returns(() => reportedTracking = ++reads > 3);
+            inner.Setup(x => x.Sync(It.IsAny<Coordinates>())).Returns(() => {
+                if (reportedTracking) {
+                    successfulSyncs++;
+                }
+                return reportedTracking;
+            });
+            await telescope.Connect(CancellationToken.None);
+
+            var result = await telescope.SlewToCoordinates(target, CancellationToken.None);
+
+            result.Should().BeTrue();
+            successfulSyncs.Should().Be(1);
+            inner.Verify(x => x.Sync(target), Times.Once);
+        }
+
+        [Test]
+        public async Task Instant_slew_retries_a_refused_sync_once() {
+            inner.SetupSequence(x => x.Sync(It.IsAny<Coordinates>())).Returns(false).Returns(true);
+            await telescope.Connect(CancellationToken.None);
+
+            (await telescope.SlewToCoordinates(target, CancellationToken.None)).Should().BeTrue();
+            inner.Verify(x => x.Sync(target), Times.Exactly(2));
+        }
+
+        [Test]
+        public async Task Instant_slew_cancelled_while_waiting_for_tracking_does_not_sync() {
+            inner.SetupGet(x => x.TrackingEnabled).Returns(false);
+            await telescope.Connect(CancellationToken.None);
+            using var cts = new CancellationTokenSource();
+            cts.Cancel();
+
+            (await telescope.SlewToCoordinates(target, cts.Token)).Should().BeFalse();
+            inner.Verify(x => x.Sync(It.IsAny<Coordinates>()), Times.Never);
+        }
+
+        [Test]
+        public async Task Connect_with_an_unreadable_firmware_version_disconnects_inner_and_returns_false() {
+            options.SetupGet(x => x.MockFirmwareVersion).Returns("not a version");
+
+            (await telescope.Connect(CancellationToken.None)).Should().BeFalse();
+            inner.Verify(x => x.Disconnect(), Times.Once);
+        }
+
+        [Test]
+        public async Task Raw_commands_are_rejected_while_inner_is_disconnected() {
+            await telescope.Connect(CancellationToken.None);
+            inner.SetupGet(x => x.Connected).Returns(false);
+
+            Action asString = () => telescope.SendCommandString(":GVP#", true);
+            Action asBool = () => telescope.SendCommandBool(":GREF#", true);
+            Action blind = () => telescope.SendCommandBlind(":AL#", true);
+
+            asString.Should().Throw<InvalidOperationException>();
+            asBool.Should().Throw<InvalidOperationException>();
+            blind.Should().Throw<InvalidOperationException>();
+        }
+
+        [Test]
+        public async Task Alignment_and_saved_models_survive_a_reconnect() {
+            await telescope.Connect(CancellationToken.None);
+            BuildAlignment(telescope);
+            telescope.SendCommandString(":modelsv0saved#", true);
+
+            telescope.Disconnect();
+            await telescope.Connect(CancellationToken.None);
+
+            telescope.SendCommandString(":getalst#", true).Should().Be("3#");
+            telescope.SendCommandString(":modelcnt#", true).Should().Be("1#");
+        }
+
+        [TestCase("model")]
+        [TestCase("firmware")]
+        [TestCase("points")]
+        public async Task Changed_identity_settings_start_from_a_fresh_state_on_reconnect(string setting) {
+            await telescope.Connect(CancellationToken.None);
+            BuildAlignment(telescope);
+            telescope.Disconnect();
+
+            if (setting == "model") {
+                options.SetupGet(x => x.MockModelName).Returns("GM2000HPS");
+            } else if (setting == "firmware") {
+                options.SetupGet(x => x.MockFirmwareVersion).Returns("3.2.1");
+            } else {
+                options.SetupGet(x => x.MockMaxModelPoints).Returns(500);
+            }
+            await telescope.Connect(CancellationToken.None);
+
+            telescope.SendCommandString(":getalst#", true).Should().Be("0#");
+        }
+
+        internal static void BuildAlignment(MockTelescope mock) {
+            mock.SendCommandString(":newalig#", true);
+            for (var i = 1; i <= 3; i++) {
+                mock.SendCommandString($":newalpt0{i}:00:00.00,+20:00:00,E,0{i}:00:01.00,+20:00:05,05:00:00.00#", true);
+            }
+            mock.SendCommandString(":endalig#", true).Should().Be("V#");
         }
 
         [Test]

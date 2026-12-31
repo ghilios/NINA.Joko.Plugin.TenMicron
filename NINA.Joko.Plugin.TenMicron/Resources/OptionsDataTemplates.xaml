@@ -35,7 +35,7 @@
     <TextBlock x:Key="SiderealTrackEndTime_Tooltip" Text="The object's location at this time is used as the last point. Points are added along the way over the RA Delta interval" />
     <TextBlock x:Key="SiderealTrackStartTimeOffset_Tooltip" Text="Offset, in minutes, relative to the selected time provider to start point generation for the target object" />
     <TextBlock x:Key="SiderealTrackEndTimeOffset_Tooltip" Text="Offset, in minutes, relative to the selected time provider to end point generation for the target object" />
-    <TextBlock x:Key="SiderealTrackRADeltaDegrees_Tooltip" Text="Interval, in degrees, to place points along the target's sidereal track. If this is too small, an interval is chosen that will produce 90 points" />
+    <TextBlock x:Key="SiderealTrackRADeltaDegrees_Tooltip" Text="Interval, in degrees, to place points along the target's sidereal track. If this is too small, the interval is increased until there are no more points than the connected mount supports" />
     <TextBlock x:Key="BuilderRetries_Tooltip" Text="How many time to retry model building when individual points fail. This will only reprocess failed points by re-using previous successful solves" />
     <TextBlock x:Key="MaxFailedPoints_Tooltip" Text="After a build iteration, another iteration isn't attempted if there are more than this many failed points" />
     <TextBlock x:Key="MaxPointRMS_Tooltip" Text="After a build iteration, any point with an RMS greater than this value will be treated as a failed point during a retry" />
@@ -96,7 +96,7 @@
                 <TextBlock x:Key="MockModelName_Tooltip" Text="The mount model the mock reports, without the 10micron prefix. An unsupported model is rejected, as for a real mount" />
                 <TextBlock x:Key="MockFirmwareVersion_Tooltip" Text="The firmware version the mock reports, such as 3.2.0" />
                 <TextBlock x:Key="MockMaxModelPoints_Tooltip" Text="The maximum number of alignment model points the mock accepts. Must be at least 3" />
-                <TextBlock x:Key="MockSlewMode_Tooltip" Text="Instant jumps straight to each target. Simulator slews at the ASCOM telescope simulator's speed" />
+                <TextBlock x:Key="MockSlewMode_Tooltip" Text="Instant jumps straight to each target. Simulator slews at the ASCOM telescope simulator's speed. NINA still waits after every slew, so for a fast run set NINA's telescope settle time to 0 and lower the device polling interval before building" />
                 <TextBlock x:Key="MockExposureMode_Tooltip" Text="Instant skips the exposure and plate solve and fabricates a result. Actual exposes with the connected camera and plate solves" />
             </Grid.Resources>
             <TextBlock

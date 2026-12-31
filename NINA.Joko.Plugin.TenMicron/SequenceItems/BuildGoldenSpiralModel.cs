@@ -61,7 +61,8 @@ namespace NINA.Joko.Plugin.TenMicron.SequenceItems {
                 MaxFailedPoints = MaxFailedPoints,
                 BuilderNumRetries = BuilderNumRetries,
                 MaxPointRMS = MaxPointRMS,
-                GoldenSpiralPointCount = GoldenSpiralPointCount
+                // The count may exceed the connected mount's limit, which Validate reports
+                SavedGoldenSpiralPointCount = GoldenSpiralPointCount
             };
             return cloned;
         }
@@ -123,13 +124,27 @@ namespace NINA.Joko.Plugin.TenMicron.SequenceItems {
 
         private int goldenSpiralPointCount;
 
-        [JsonProperty]
         public int GoldenSpiralPointCount {
             get => goldenSpiralPointCount;
             set {
                 if (goldenSpiralPointCount != value) {
+                    var maxPoints = modelPointGenerator.MaxPoints;
+                    if (value < 3 || value > maxPoints) {
+                        throw new ArgumentException($"GoldenSpiralPointCount must be between 3 and {maxPoints}, inclusive", nameof(GoldenSpiralPointCount));
+                    }
+                    SavedGoldenSpiralPointCount = value;
+                }
+            }
+        }
+
+        // Saved sequences load whatever the mount connected at the time, so this accepts any count
+        [JsonProperty(nameof(GoldenSpiralPointCount))]
+        private int SavedGoldenSpiralPointCount {
+            get => goldenSpiralPointCount;
+            set {
+                if (goldenSpiralPointCount != value) {
                     goldenSpiralPointCount = value;
-                    RaisePropertyChanged();
+                    RaisePropertyChanged(nameof(GoldenSpiralPointCount));
                     UpdateModelPoints();
                 }
             }

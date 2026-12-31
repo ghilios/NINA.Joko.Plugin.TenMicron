@@ -17,6 +17,9 @@ using NINA.Joko.Plugin.TenMicron.Equipment.Mock;
 using NINA.Joko.Plugin.TenMicron.Tests.TestHelpers;
 using NINA.Profile.Interfaces;
 using NUnit.Framework;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace NINA.Joko.Plugin.TenMicron.Tests.Equipment.Mock {
 
@@ -43,6 +46,27 @@ namespace NINA.Joko.Plugin.TenMicron.Tests.Equipment.Mock {
             var provider = new MockMountProvider(options.Object, () => new Mock<ITelescope>().Object);
 
             provider.GetEquipment().Should().ContainSingle().Which.Should().BeOfType<MockTelescope>();
+        }
+
+        [Test]
+        public async Task Alignment_survives_a_rescan_and_reconnect() {
+            var options = MockOptionsBuilder.Build();
+            options.SetupGet(x => x.MockMountEnabled).Returns(true);
+            var provider = new MockMountProvider(options.Object, () => {
+                var inner = new Mock<ITelescope>();
+                inner.Setup(x => x.Connect(It.IsAny<CancellationToken>())).ReturnsAsync(true);
+                inner.SetupGet(x => x.Connected).Returns(true);
+                return inner.Object;
+            });
+            var first = (MockTelescope)provider.GetEquipment().Single();
+            await first.Connect(CancellationToken.None);
+            MockTelescopeTests.BuildAlignment(first);
+            first.Disconnect();
+
+            var rescanned = (MockTelescope)provider.GetEquipment().Single();
+            await rescanned.Connect(CancellationToken.None);
+
+            rescanned.SendCommandString(":getalst#", true).Should().Be("3#");
         }
 
         [Test]

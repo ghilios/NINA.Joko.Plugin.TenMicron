@@ -36,12 +36,20 @@ namespace NINA.Joko.Plugin.TenMicron.Equipment.Mock {
 
         private readonly ITelescope inner;
         private readonly ITenMicronOptions options;
+        private readonly MockMountState state;
         private TenMicronCommandEmulator emulator;
         private MockSlewModeEnum slewMode;
 
-        public MockTelescope(ITelescope inner, ITenMicronOptions options) {
+        // The simulator takes a moment to report that tracking has been enabled
+        private const int TrackingPollMilliseconds = 50;
+
+        private const int TrackingPollAttempts = 10;
+        private const int SyncRetryMilliseconds = 150;
+
+        public MockTelescope(ITelescope inner, ITenMicronOptions options, MockMountState state = null) {
             this.inner = inner;
             this.options = options;
+            this.state = state ?? new MockMountState();
         }
 
         public string Id => MountUtility.MockMountDeviceId;
@@ -62,6 +70,13 @@ namespace NINA.Joko.Plugin.TenMicron.Equipment.Mock {
                 return false;
             }
 
+            if (!Version.TryParse(options.MockFirmwareVersion, out var firmwareVersion)) {
+                Logger.Error($"{MockMountName} has an unreadable firmware version: {options.MockFirmwareVersion}");
+                Notification.ShowError($"{MockMountName} cannot connect because its firmware version \"{options.MockFirmwareVersion}\" is not a version number such as 3.2.0");
+                inner.Disconnect();
+                return false;
+            }
+
             try {
                 inner.TrackingEnabled = true;
             } catch (Exception e) {
@@ -69,10 +84,10 @@ namespace NINA.Joko.Plugin.TenMicron.Equipment.Mock {
             }
 
             slewMode = options.MockSlewMode;
-            emulator = new TenMicronCommandEmulator(
+            emulator = state.GetEmulator(
                 new MockMountSimulatorAdapter(inner),
                 options.MockModelName,
-                Version.Parse(options.MockFirmwareVersion),
+                firmwareVersion,
                 options.MockMaxModelPoints);
             return true;
         }
@@ -81,10 +96,10 @@ namespace NINA.Joko.Plugin.TenMicron.Equipment.Mock {
             if (slewMode == MockSlewModeEnum.Simulator) {
                 return inner.SlewToCoordinates(coordinates, token);
             }
-            return Task.FromResult(JumpTo(coordinates));
+            return JumpTo(coordinates, token);
         }
 
-        private bool JumpTo(Coordinates coordinates) {
+        private async Task<bool> JumpTo(Coordinates coordinates, CancellationToken token) {
             try {
                 if (inner.AtPark) {
                     Logger.Warning($"{MockMountName} cannot slew while parked");
@@ -93,7 +108,17 @@ namespace NINA.Joko.Plugin.TenMicron.Equipment.Mock {
 
                 // A slew starts tracking, and the simulator refuses to sync without it
                 inner.TrackingEnabled = true;
+                for (var attempt = 0; attempt < TrackingPollAttempts && !inner.TrackingEnabled; attempt++) {
+                    await Task.Delay(TrackingPollMilliseconds, token);
+                }
+
+                if (inner.Sync(coordinates)) {
+                    return true;
+                }
+                await Task.Delay(SyncRetryMilliseconds, token);
                 return inner.Sync(coordinates);
+            } catch (OperationCanceledException) {
+                return false;
             } catch (Exception e) {
                 Logger.Error($"{MockMountName} failed to sync the simulator to {coordinates}", e);
                 return false;
@@ -107,7 +132,9 @@ namespace NINA.Joko.Plugin.TenMicron.Equipment.Mock {
         public void SendCommandBlind(string command, bool raw = true) => Emulator.HandleBlind(command);
 
         // 10u commands are never forwarded to the simulator, which would not understand them
-        private TenMicronCommandEmulator Emulator => emulator ?? throw new InvalidOperationException($"{MockMountName} is not connected");
+        private TenMicronCommandEmulator Emulator => emulator != null && inner.Connected
+            ? emulator
+            : throw new InvalidOperationException($"{MockMountName} is not connected");
 
         #region "Forwarded to the simulator"
 

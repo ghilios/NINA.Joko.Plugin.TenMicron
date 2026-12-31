@@ -73,6 +73,12 @@ namespace NINA.Joko.Plugin.TenMicron {
             port = optionsAccessor.GetValueInt32("Port", 3490);
             driverID = optionsAccessor.GetValueString("DriverID", "");
             decJitterSigmaDegrees = optionsAccessor.GetValueDouble(nameof(DecJitterSigmaDegrees), 1.0d);
+            mockMountEnabled = optionsAccessor.GetValueBoolean(nameof(MockMountEnabled), false);
+            mockModelName = optionsAccessor.GetValueString(nameof(MockModelName), "AZ2500DDS");
+            mockFirmwareVersion = optionsAccessor.GetValueString(nameof(MockFirmwareVersion), "3.2.0");
+            mockMaxModelPoints = optionsAccessor.GetValueInt32(nameof(MockMaxModelPoints), 1000);
+            mockSlewMode = optionsAccessor.GetValueEnum(nameof(MockSlewMode), MockSlewModeEnum.Instant);
+            mockExposureMode = optionsAccessor.GetValueEnum(nameof(MockExposureMode), MockExposureModeEnum.Instant);
             RaiseAllPropertiesChanged();
         }
 
@@ -593,6 +599,90 @@ namespace NINA.Joko.Plugin.TenMicron {
                     }
 
                     optionsAccessor.SetValueDouble(nameof(DecJitterSigmaDegrees), decJitterSigmaDegrees);
+                    RaisePropertyChanged();
+                }
+            }
+        }
+
+        private bool mockMountEnabled;
+
+        public bool MockMountEnabled {
+            get => mockMountEnabled;
+            set {
+                if (mockMountEnabled != value) {
+                    mockMountEnabled = value;
+                    optionsAccessor.SetValueBoolean(nameof(MockMountEnabled), mockMountEnabled);
+                    RaisePropertyChanged();
+                }
+            }
+        }
+
+        private string mockModelName;
+
+        public string MockModelName {
+            get => mockModelName;
+            set {
+                if (mockModelName != value) {
+                    mockModelName = value;
+                    optionsAccessor.SetValueString(nameof(MockModelName), mockModelName);
+                    RaisePropertyChanged();
+                }
+            }
+        }
+
+        private string mockFirmwareVersion;
+
+        public string MockFirmwareVersion {
+            get => mockFirmwareVersion;
+            set {
+                if (mockFirmwareVersion != value) {
+                    if (!Version.TryParse(value, out _)) {
+                        throw new ArgumentException("MockFirmwareVersion must be a version number, such as 3.2.0", nameof(MockFirmwareVersion));
+                    }
+                    mockFirmwareVersion = value;
+                    optionsAccessor.SetValueString(nameof(MockFirmwareVersion), mockFirmwareVersion);
+                    RaisePropertyChanged();
+                }
+            }
+        }
+
+        private int mockMaxModelPoints;
+
+        public int MockMaxModelPoints {
+            get => mockMaxModelPoints;
+            set {
+                if (mockMaxModelPoints != value) {
+                    if (value < 3) {
+                        throw new ArgumentException("MockMaxModelPoints must be at least 3", nameof(MockMaxModelPoints));
+                    }
+                    mockMaxModelPoints = value;
+                    optionsAccessor.SetValueInt32(nameof(MockMaxModelPoints), mockMaxModelPoints);
+                    RaisePropertyChanged();
+                }
+            }
+        }
+
+        private MockSlewModeEnum mockSlewMode;
+
+        public MockSlewModeEnum MockSlewMode {
+            get => mockSlewMode;
+            set {
+                if (mockSlewMode != value) {
+                    mockSlewMode = value;
+                    optionsAccessor.SetValueEnum(nameof(MockSlewMode), mockSlewMode);
+                    RaisePropertyChanged();
+                }
+            }
+        }
+
+        private MockExposureModeEnum mockExposureMode;
+
+        public MockExposureModeEnum MockExposureMode {
+            get => mockExposureMode;
+            set {
+                if (mockExposureMode != value) {
+                    mockExposureMode = value;
+                    optionsAccessor.SetValueEnum(nameof(MockExposureMode), mockExposureMode);
                     RaisePropertyChanged();
                 }
             }

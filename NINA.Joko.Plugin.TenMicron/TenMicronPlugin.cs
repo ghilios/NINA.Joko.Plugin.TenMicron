@@ -51,9 +51,7 @@ namespace NINA.Joko.Plugin.TenMicron {
                 Settings.Default.Save();
             }
 
-            if (TenMicronOptions == null) {
-                TenMicronOptions = new TenMicronOptions(profileService);
-            }
+            GetOrCreateOptions(profileService);
 
             ResetModelBuilderDefaultsCommand = new RelayCommand(TenMicronOptions.ResetDefaults);
 
@@ -69,6 +67,13 @@ namespace NINA.Joko.Plugin.TenMicron {
         }
 
         public static TenMicronOptions TenMicronOptions { get; private set; }
+
+        public static TenMicronOptions GetOrCreateOptions(IProfileService profileService) {
+            if (TenMicronOptions == null) {
+                TenMicronOptions = new TenMicronOptions(profileService);
+            }
+            return TenMicronOptions;
+        }
 
         public ICommand ResetModelBuilderDefaultsCommand { get; private set; }
 

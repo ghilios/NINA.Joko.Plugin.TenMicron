@@ -2,6 +2,7 @@ using System.Linq;
 using FluentAssertions;
 using NINA.Joko.Plugin.TenMicron.Equipment;
 using NINA.Joko.Plugin.TenMicron.Model;
+using NINA.Joko.Plugin.TenMicron.Tests.TestHelpers;
 using NINA.Joko.Plugin.TenMicron.Utility;
 using NUnit.Framework;
 
@@ -21,6 +22,7 @@ namespace NINA.Joko.Plugin.TenMicron.Tests.Utility {
             "10micron AZ2000",
             "10micron AZ2000HPS",
             "10micron AZ4000HPS",
+            "10micron AZ2500DDS",
         };
 
         [TestCaseSource(nameof(KnownProducts))]
@@ -35,6 +37,34 @@ namespace NINA.Joko.Plugin.TenMicron.Tests.Utility {
             var fw = new ProductFirmware("Some Other Mount", System.DateTime.UtcNow, new System.Version(1, 0));
 
             MountUtility.IsSupportedProduct(fw).Should().BeFalse();
+        }
+
+        [Test]
+        public void IsMockMount_MockDeviceId_ReturnsTrue() {
+            MountUtility.IsMockMount("TenMicron.MockMount").Should().BeTrue();
+        }
+
+        [TestCase("ASCOM.tenmicron_mount.Telescope")]
+        [TestCase("")]
+        [TestCase(null)]
+        public void IsMockMount_OtherDeviceId_ReturnsFalse(string deviceId) {
+            MountUtility.IsMockMount(deviceId).Should().BeFalse();
+        }
+
+        [Test]
+        public void GetMaxModelPoints_MockMount_ReturnsConfiguredLimit() {
+            var options = MockOptionsBuilder.Build();
+
+            MountUtility.GetMaxModelPoints("TenMicron.MockMount", options.Object).Should().Be(1000);
+        }
+
+        [TestCase("ASCOM.tenmicron_mount.Telescope")]
+        [TestCase("")]
+        [TestCase(null)]
+        public void GetMaxModelPoints_OtherMount_Returns100(string deviceId) {
+            var options = MockOptionsBuilder.Build();
+
+            MountUtility.GetMaxModelPoints(deviceId, options.Object).Should().Be(100);
         }
 
         [Test]

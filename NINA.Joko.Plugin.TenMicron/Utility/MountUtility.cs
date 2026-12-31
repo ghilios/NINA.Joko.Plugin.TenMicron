@@ -45,11 +45,24 @@ namespace NINA.Joko.Plugin.TenMicron.Utility {
                 "10micron GM4000HPS",
                 "10micron AZ2000",
                 "10micron AZ2000HPS",
-                "10micron AZ4000HPS"
+                "10micron AZ4000HPS",
+                "10micron AZ2500DDS"
             });
 
         public static bool IsSupportedProduct(ProductFirmware productFirmware) {
             return SupportedProducts.Contains(productFirmware.ProductName);
+        }
+
+        public const string MockMountDeviceId = "TenMicron.MockMount";
+
+        private const int MaxModelPoints = 100;
+
+        public static bool IsMockMount(string deviceId) {
+            return deviceId == MockMountDeviceId;
+        }
+
+        public static int GetMaxModelPoints(string deviceId, ITenMicronOptions options) {
+            return IsMockMount(deviceId) ? options.MockMaxModelPoints : MaxModelPoints;
         }
 
         public static MountAscomConfig GetMountAscomConfig(string driverId) =>

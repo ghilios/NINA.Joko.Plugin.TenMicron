@@ -17,6 +17,7 @@ using NINA.Core.Utility.Notification;
 using NINA.Equipment.Interfaces.Mediator;
 using NINA.Joko.Plugin.TenMicron.Interfaces;
 using NINA.Joko.Plugin.TenMicron.Model;
+using NINA.Joko.Plugin.TenMicron.ModelManagement;
 using NINA.Sequencer.SequenceItem;
 using NINA.Sequencer.Validations;
 using System;
@@ -183,7 +184,7 @@ namespace NINA.Joko.Plugin.TenMicron.SequenceItems {
             if (!mountMediator.GetInfo().Connected) {
                 i.Add("10u mount not connected");
             }
-            if (!cameraMediator.GetInfo().Connected) {
+            if (!ModelBuilder.UsesInstantMockExposures(mountMediator, options) && !cameraMediator.GetInfo().Connected) {
                 i.Add("Camera not connected");
             }
             var maxPoints = modelPointGenerator.MaxPoints;

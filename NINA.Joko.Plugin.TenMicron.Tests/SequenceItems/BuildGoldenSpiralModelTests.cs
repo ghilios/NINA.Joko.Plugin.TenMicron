@@ -29,13 +29,15 @@ namespace NINA.Joko.Plugin.TenMicron.Tests.SequenceItems {
     public class BuildGoldenSpiralModelTests {
         private Mock<IModelPointGenerator> generator;
         private Mock<IMountModelBuilderMediator> builder;
+        private Mock<IMountMediator> mountMediator;
+        private Mock<ICameraMediator> camera;
         private BuildGoldenSpiralModel sut;
 
         [SetUp]
         public void SetUp() {
-            var mountMediator = new Mock<IMountMediator>();
+            mountMediator = new Mock<IMountMediator>();
             mountMediator.Setup(m => m.GetInfo()).Returns(new MountInfo { Connected = true });
-            var camera = new Mock<ICameraMediator>();
+            camera = new Mock<ICameraMediator>();
             camera.Setup(c => c.GetInfo()).Returns(new CameraInfo { Connected = true });
             generator = new Mock<IModelPointGenerator>();
             generator.SetupGet(g => g.MaxPoints).Returns(100);
@@ -68,6 +70,17 @@ namespace NINA.Joko.Plugin.TenMicron.Tests.SequenceItems {
             sut.GoldenSpiralPointCount = 1000;
 
             sut.Validate().Should().BeTrue();
+        }
+
+        // MockOptionsBuilder defaults to instant exposures
+        [TestCase(true, true)]
+        [TestCase(false, false)]
+        public void Validate_CameraNotConnected_OnlyAllowedForInstantMockExposures(bool isMock, bool expected) {
+            mountMediator.Setup(m => m.GetInfo()).Returns(new MountInfo { Connected = true, IsMock = isMock });
+            camera.Setup(c => c.GetInfo()).Returns(new CameraInfo { Connected = false });
+            sut.GoldenSpiralPointCount = 50;
+
+            sut.Validate().Should().Be(expected);
         }
 
         [Test]

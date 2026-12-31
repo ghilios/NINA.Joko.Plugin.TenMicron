@@ -467,6 +467,13 @@ namespace NINA.Joko.Plugin.TenMicron.ViewModels {
                     throw new Exception("Model build already in progress");
                 }
 
+                // Points may have been generated while a mount with a higher limit was connected
+                var pointCount = modelPoints.Count(p => ModelManagement.ModelBuilder.IsPointIncludedInBuild(p.ModelPointState));
+                var maxPoints = modelPointGenerator.MaxPoints;
+                if (pointCount > maxPoints) {
+                    throw new Exception($"The connected mount supports at most {maxPoints} points, but the model has {pointCount}. Generate the points again");
+                }
+
                 BuildInProgress = true;
                 modelBuildCts = new CancellationTokenSource();
                 modelBuildStopCts = new CancellationTokenSource();
